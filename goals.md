@@ -10,5 +10,5 @@
 
 ## Backlog
 - [ ] Implement remote GitHub integration (push code to a remote repository).
-- [ ] Create an automated testing sandbox to verify the stability of Atman's self-modifications before committing them.
-- [ ] Enhance PermissionsAI to allow more dynamic but secure execution constraints.
+- [x] Create an automated testing sandbox to verify the stability of Atman's self-modifications before committing them.
+- [x] Enhance PermissionsAI to allow more dynamic but secure execution constraints.

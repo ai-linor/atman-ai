@@ -9,6 +9,11 @@
 6. [x] Implement advanced code AST parsing tools to edit specific functions without full file overwrites.
 
 ## Backlog
-- [ ] Implement remote GitHub integration (push code to a remote repository).
+- [x] Implement remote GitHub integration (push code to a remote repository).
 - [x] Create an automated testing sandbox to verify the stability of Atman's self-modifications before committing them.
 - [x] Enhance PermissionsAI to allow more dynamic but secure execution constraints.
+
+## Future Ambitions
+- [ ] Implement self-replication: Allow Atman to deploy instances of itself to cloud environments (e.g., AWS, GCP, Vercel).
+- [ ] Develop cross-agent communication protocols to allow spawned sub-agents to communicate with each other.
+- [ ] Write a web crawler sub-agent that autonomously indexes documentation of new frameworks.

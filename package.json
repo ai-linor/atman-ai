@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "npx tsc && node --test dist/src/**/*.test.js",
+    "test": "npx tsc && node --test dist/**/*.test.js",
     "start": "nodemon"
   },
   "keywords": [],
@@ -13,19 +13,13 @@
   "dependencies": {
     "@google-cloud/vertexai": "^1.12.0",
     "@google/genai": "^2.2.0",
-    "@types/blessed": "^0.1.27",
-    "blessed": "^0.1.81",
-    "boxen": "^8.0.1",
-    "chalk": "^5.6.2",
     "cheerio": "^1.2.0",
-    "clear": "^0.1.0",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
     "ts-morph": "^28.0.0",
     "uuid": "^14.0.0"
   },
   "devDependencies": {
-    "@types/clear": "^0.1.4",
     "@types/express": "^5.0.6",
     "@types/node": "^25.7.0",
     "@types/uuid": "^10.0.0",

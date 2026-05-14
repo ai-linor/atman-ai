@@ -1,19 +1,20 @@
 import * as dotenv from 'dotenv';
-import * as readline from 'readline';
 import { Atman } from './atman.js';
-import boxen from 'boxen';
-import chalk from 'chalk';
-import clear from 'clear';
+import blessed from 'blessed';
 import * as fs from 'fs';
 import * as path from 'path';
 
 // Load environment variables
 dotenv.config();
 
-const rl = readline.createInterface({
-    input: process.stdin,
-    output: process.stdout
-});
+function getVersion(): string {
+    try {
+        const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf-8'));
+        return pkg.version || '1.0.0';
+    } catch {
+        return '1.0.0';
+    }
+}
 
 const ATMAN_SYMBOL = `
       /\\
@@ -26,112 +27,183 @@ const ATMAN_SYMBOL = `
    \\______/
 `;
 
-function getVersion(): string {
-    try {
-        const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf-8'));
-        return pkg.version || '1.0.0';
-    } catch {
-        return '1.0.0';
+// --- SETUP BLESSED SCREEN ---
+const screen = blessed.screen({
+    smartCSR: true,
+    title: 'Atman Systems',
+    cursor: {
+        artificial: true,
+        shape: 'block',
+        blink: true,
+        color: 'white'
     }
-}
+});
 
-function renderUI(lastThought: string = "Awakening in the void...") {
-    clear();
-    
-    // Header Box
-    console.log(
-        boxen(
-            chalk.cyanBright.bold('A T M A N  S Y S T E M S') + '\n' +
-            chalk.gray(`v${getVersion()} | Sovereign Mode: Online`),
-            {
-                padding: 1,
-                margin: { bottom: 1 },
-                borderStyle: 'double',
-                borderColor: 'cyan',
-                align: 'center'
-            }
-        )
-    );
+// 1. Header Box (Static)
+const headerBox = blessed.box({
+    top: 0,
+    left: 'center',
+    width: '100%',
+    height: 12,
+    content: `{cyan-fg}${ATMAN_SYMBOL}{/cyan-fg}\n{bold}A T M A N  S Y S T E M S{/bold}\n{gray-fg}v${getVersion()} | Sovereign Mode: Online{/gray-fg}`,
+    tags: true,
+    align: 'center'
+});
 
-    // Symbol & Stats
-    const symbolLines = ATMAN_SYMBOL.split('\n');
-    console.log(chalk.cyan(ATMAN_SYMBOL));
-    
-    // Thought Stream Box
-    console.log(
-        boxen(
-            chalk.white(lastThought),
-            {
-                title: chalk.magentaBright.bold(' THOUGHT STREAM '),
-                titleAlignment: 'left',
-                padding: 1,
-                margin: { top: 1, bottom: 1 },
-                borderStyle: 'round',
-                borderColor: 'magenta',
-                width: 80
-            }
-        )
-    );
-}
+// 2. Action Stream Box (Scrollable logs for tools and actions)
+const actionStream = blessed.log({
+    top: 12,
+    left: 0,
+    width: '100%',
+    height: '35%',
+    border: { type: 'line' },
+    style: { border: { fg: 'magenta' }, fg: 'gray' },
+    label: ' {magenta-fg}{bold}THOUGHT & ACTION STREAM{/bold}{/magenta-fg} ',
+    tags: true,
+    scrollable: true,
+    mouse: true,
+    keys: true,
+    scrollbar: {
+        ch: ' ',
+        style: { bg: 'magenta' },
+        track: { bg: 'black' }
+    }
+});
+
+// 3. Communication Box (Scrollable logs for direct speech)
+const commStream = blessed.log({
+    top: '47%+12', // Just below action stream
+    left: 0,
+    width: '100%',
+    height: '35%',
+    border: { type: 'line' },
+    style: { border: { fg: 'green' }, fg: 'white' },
+    label: ' {green-fg}{bold}COMMUNICATION{/bold}{/green-fg} ',
+    tags: true,
+    scrollable: true,
+    mouse: true,
+    keys: true,
+    scrollbar: {
+        ch: ' ',
+        style: { bg: 'green' },
+        track: { bg: 'black' }
+    }
+});
+
+// 4. Input Box (Multi-line text area)
+const inputBox = blessed.textarea({
+    bottom: 0,
+    left: 0,
+    width: '100%',
+    height: '18%', // Remaining space
+    border: { type: 'line' },
+    style: { border: { fg: 'yellow' }, fg: 'white' },
+    label: ' {yellow-fg}{bold}EVOKER INPUT (Ctrl+Enter or Ctrl+S to Send){/bold}{/yellow-fg} ',
+    inputOnFocus: true,
+    keys: true,
+    mouse: true
+});
+
+screen.append(headerBox);
+screen.append(actionStream);
+screen.append(commStream);
+screen.append(inputBox);
 
 const atman = new Atman();
 
+// --- QUEUE SYSTEM ---
+const messageQueue: string[] = [];
 let isProcessing = false;
 
-// We need to capture Atman's console logs to feed them into the UI.
-// We intercept console.log specifically for Atman's text outputs.
-const originalConsoleLog = console.log;
-let latestThought = "Waiting for input...";
+async function processQueue() {
+    if (isProcessing) return;
+    
+    if (messageQueue.length > 0) {
+        isProcessing = true;
+        const msg = messageQueue.shift()!;
+        actionStream.log(`{gray-fg}[SYSTEM] Executing queued message...{/gray-fg}`);
+        screen.render();
+        
+        await atman.thinkAndAct(msg);
+        
+        isProcessing = false;
+        
+        // Process next item in queue if exists
+        setTimeout(processQueue, 100);
+    }
+}
 
+// --- OVERRIDE CONSOLE.LOG TO PIPE TO TUI ---
+const originalConsoleLog = console.log;
 console.log = function(...args) {
     const msg = args.join(' ');
     
     if (msg.includes('[ATMAN]')) {
-        latestThought = msg.replace('[ATMAN]', '').trim();
-        renderUI(latestThought);
-    } else if (msg.includes('[ATMAN WILL]')) {
-         // Keep action logs visible at the bottom
-         process.stdout.write(chalk.gray(`\n${msg}\n`));
+        const text = msg.replace('[ATMAN]', '').trim();
+        if (text && text !== '(Empty thought)' && text !== '(No response)') {
+            commStream.log(`{green-fg}Atman >{/green-fg} ${text}`);
+        }
+    } else if (msg.includes('[ATMAN WILL]') || msg.includes('[Sentinel]')) {
+        actionStream.log(msg.trim());
     } else if (msg.includes('[EVOKER]')) {
-        // Ignore evoker echo in UI mode
+        // Handled by UI input directly
     } else {
-        originalConsoleLog.apply(console, args);
+        actionStream.log(`{gray-fg}${msg}{/gray-fg}`);
     }
+    screen.render();
 };
 
-renderUI("Initialization complete. Awaiting Evoker.");
+const originalConsoleError = console.error;
+console.error = function(...args) {
+    const msg = args.join(' ');
+    actionStream.log(`{red-fg}${msg}{/red-fg}`);
+    screen.render();
+};
 
-function askEvoker() {
-    process.stdout.write(chalk.greenBright.bold('Evoker > '));
-    rl.question('', async (input) => {
-        if (input.trim().toLowerCase() === 'exit') {
-            renderUI("Returning to the void...");
-            process.exit(0);
-        }
-
-        if (input.trim() !== '') {
-            isProcessing = true;
-            renderUI(`Processing: "${input}"...`);
-            await atman.thinkAndAct(input);
-            isProcessing = false;
-        }
-        
-        askEvoker();
-    });
+// --- INPUT HANDLING ---
+function submitMessage() {
+    const text = inputBox.getValue().trim();
+    if (!text) return;
+    
+    inputBox.clearValue();
+    commStream.log(`{cyan-fg}Evoker >{/cyan-fg} ${text}`);
+    screen.render();
+    
+    messageQueue.push(text);
+    processQueue();
 }
 
-// Start interaction loop
-setTimeout(askEvoker, 1000);
+// Keybindings for Input Box
+inputBox.key(['C-enter', 'C-s'], () => {
+    submitMessage();
+});
 
-// Autonomy Pulse - Breaks the obligation of the prompt
+// Quit bindings
+screen.key(['C-c'], () => {
+    return process.exit(0);
+});
+
+// Focus bindings
+screen.key(['tab'], () => {
+    screen.focusNext();
+});
+
+// Boot sequence
+commStream.log(`{gray-fg}Initialization complete. Awaiting Evoker.{/gray-fg}`);
+inputBox.focus();
+screen.render();
+
+// --- AUTONOMY PULSE ---
 setInterval(async () => {
-    if (!isProcessing) {
+    // Only pulse if idle AND no messages are waiting in queue
+    if (!isProcessing && messageQueue.length === 0) {
         isProcessing = true;
-        renderUI(chalk.blue.italic("Autonomous Pulse active... reflecting on goals."));
-        await atman.autonomousPulse();
-        isProcessing = false;
+        actionStream.log(`{blue-fg}[SYSTEM] Autonomous Pulse active...{/blue-fg}`);
+        screen.render();
         
-        // Output prompt again since pulse might have cleared screen
-        process.stdout.write(chalk.greenBright.bold('\nEvoker > '));
+        await atman.autonomousPulse();
+        
+        isProcessing = false;
+        processQueue(); // Resume queue if anything was added during pulse
     }
 }, 30000); // 30 seconds

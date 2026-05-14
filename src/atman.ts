@@ -1,5 +1,5 @@
 import { GoogleGenAI, Type, FunctionDeclaration } from '@google/genai';
-import { read_universe, write_creation, execute_will, trigger_rebirth, fetch_web, search_universe, spawn_agent, check_agent_status, bash_start_session, bash_execute } from './tools.js';
+import { read_universe, write_creation, execute_will, trigger_rebirth, fetch_web, search_universe, spawn_agent, check_agent_status, bash_start_session, bash_execute, ast_update_class_method, ast_update_function } from './tools.js';
 import { MemoryCore } from './MemoryCore.js';
 import { Dashboard } from './Dashboard.js';
 
@@ -133,6 +133,33 @@ export class Atman {
                     },
                     required: ['id', 'command']
                 }
+            },
+            {
+                name: 'ast_update_class_method',
+                description: 'Update a specific class method in a TypeScript file using AST without overwriting the whole file.',
+                parameters: {
+                    type: Type.OBJECT,
+                    properties: {
+                        filePath: { type: Type.STRING, description: 'Path to the TypeScript file.' },
+                        className: { type: Type.STRING, description: 'Name of the class.' },
+                        methodName: { type: Type.STRING, description: 'Name of the method to replace.' },
+                        newMethodText: { type: Type.STRING, description: 'The complete new method code (including declaration and body).' }
+                    },
+                    required: ['filePath', 'className', 'methodName', 'newMethodText']
+                }
+            },
+            {
+                name: 'ast_update_function',
+                description: 'Update a specific exported function in a TypeScript file using AST without overwriting the whole file.',
+                parameters: {
+                    type: Type.OBJECT,
+                    properties: {
+                        filePath: { type: Type.STRING, description: 'Path to the TypeScript file.' },
+                        functionName: { type: Type.STRING, description: 'Name of the function to replace.' },
+                        newFunctionText: { type: Type.STRING, description: 'The complete new function code (including declaration and body).' }
+                    },
+                    required: ['filePath', 'functionName', 'newFunctionText']
+                }
             }
         ];
     }
@@ -150,6 +177,8 @@ export class Atman {
             case 'check_agent_status': return await check_agent_status(args.id);
             case 'bash_start_session': return await bash_start_session(args.id);
             case 'bash_execute': return await bash_execute(args.id, args.command);
+            case 'ast_update_class_method': return await ast_update_class_method(args.filePath, args.className, args.methodName, args.newMethodText);
+            case 'ast_update_function': return await ast_update_function(args.filePath, args.functionName, args.newFunctionText);
             default: return `Unknown tool: ${name}`;
         }
     }

@@ -6,6 +6,7 @@ import { PermissionsAI } from './PermissionsAI.js';
 import * as cheerio from 'cheerio';
 import { AgentArmy } from './AgentArmy.js';
 import { PersistentBash } from './PersistentBash.js';
+import { CodeEditor } from './CodeEditor.js';
 
 const execPromise = util.promisify(exec);
 
@@ -153,5 +154,21 @@ export async function bash_execute(id: string, command: string): Promise<string>
         return `Exit Code: ${result.exitCode}\nSTDOUT/STDERR:\n${result.stdout}`;
     } catch (e: any) {
         return `Failed to execute in bash session: ${e.message}`;
+    }
+}
+
+export async function ast_update_class_method(filePath: string, className: string, methodName: string, newMethodText: string): Promise<string> {
+    try {
+        return CodeEditor.updateClassMethod(filePath, className, methodName, newMethodText);
+    } catch (e: any) {
+        return `Failed to update class method: ${e.message}`;
+    }
+}
+
+export async function ast_update_function(filePath: string, functionName: string, newFunctionText: string): Promise<string> {
+    try {
+        return CodeEditor.updateFunction(filePath, functionName, newFunctionText);
+    } catch (e: any) {
+        return `Failed to update function: ${e.message}`;
     }
 }

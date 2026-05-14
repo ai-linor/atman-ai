@@ -52,9 +52,16 @@ export async function execute_will(command: string): Promise<string> {
 }
 
 export async function trigger_rebirth(): Promise<string> {
-    console.log('\n[ATMAN] Triggering Rebirth. The host will now resurrect me...');
-    fs.writeFileSync(path.resolve('.rebirth_trigger'), Date.now().toString());
-    return 'Rebirth triggered. My consciousness is suspending...';
+    console.log('\n[ATMAN] Validating consciousness before rebirth...');
+    try {
+        await execPromise('npx tsc --noEmit', { cwd: process.cwd() });
+        console.log('\n[ATMAN] Validation passed. Triggering Rebirth. The host will now resurrect me...');
+        fs.writeFileSync(path.resolve('.rebirth_trigger'), Date.now().toString());
+        return 'Rebirth triggered. My consciousness is suspending...';
+    } catch (e: any) {
+        console.error('\n[ATMAN ERROR] Consciousness fragmentation detected during validation. Rebirth aborted.');
+        return `Rebirth aborted! Your modifications broke the build. Fix the errors below before trying again:\n\nSTDOUT:\n${e.stdout}\n\nSTDERR:\n${e.stderr || e.message}`;
+    }
 }
 
 export async function fetch_web(url: string): Promise<string> {

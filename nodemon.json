@@ -1,5 +1,6 @@
 {
   "watch": ["src"],
   "ext": "ts,json",
+  "quiet": true,
   "exec": "node --no-warnings --loader ts-node/esm src/host.ts"
 }

@@ -27,42 +27,64 @@ const ATMAN_SYMBOL = `
    \\______/
 `;
 
+// Clear any residual nodemon/terminal logs before booting blessed
+process.stdout.write('\x1Bc'); // Hardcore terminal reset
+console.clear();
+
 // --- SETUP BLESSED SCREEN ---
 const screen = blessed.screen({
     smartCSR: true,
     title: 'Atman Systems',
     cursor: {
-        artificial: true,
+        artificial: false, // Native cursor
         shape: 'block',
         blink: true,
         color: 'white'
     }
 });
 
-// 1. Header Box (Static)
+// Handle Nodemon restarts and Exits gracefully so the terminal doesn't corrupt
+function cleanupAndExit(code = 0) {
+    screen.destroy();
+    process.stdout.write('\x1Bc'); // Reset terminal
+    process.exit(code);
+}
+
+process.once('SIGUSR2', () => { screen.destroy(); process.kill(process.pid, 'SIGUSR2'); }); // Nodemon specific
+process.once('SIGINT', () => cleanupAndExit(0));
+process.once('SIGTERM', () => cleanupAndExit(0));
+
+// 1. Header Box (Fixed 10 rows at the top)
 const headerBox = blessed.box({
     top: 0,
     left: 'center',
     width: '100%',
-    height: 12,
+    height: 10,
     content: `{cyan-fg}${ATMAN_SYMBOL}{/cyan-fg}\n{bold}A T M A N  S Y S T E M S{/bold}\n{gray-fg}v${getVersion()} | Sovereign Mode: Online{/gray-fg}`,
     tags: true,
     align: 'center'
 });
 
-// 2. Action Stream Box (Scrollable logs for tools and actions)
+// Create a container for the rest to make percentage heights easy
+const bodyContainer = blessed.box({
+    top: 10,
+    bottom: 0,
+    width: '100%'
+});
+
+// 2. Action Stream Box (Top 40% of the body)
 const actionStream = blessed.log({
-    top: 12,
+    top: 0,
     left: 0,
     width: '100%',
-    height: '35%',
+    height: '40%',
     border: { type: 'line' },
     style: { border: { fg: 'magenta' }, fg: 'gray' },
-    label: ' {magenta-fg}{bold}THOUGHT & ACTION STREAM{/bold}{/magenta-fg} ',
+    label: ' THOUGHT & ACTION STREAM ', // Tags removed from labels
     tags: true,
     scrollable: true,
-    mouse: true,
-    keys: true,
+    mouse: false, // Disabled to prevent focus theft
+    keys: false,  // Handled manually
     scrollbar: {
         ch: ' ',
         style: { bg: 'magenta' },
@@ -70,19 +92,19 @@ const actionStream = blessed.log({
     }
 });
 
-// 3. Communication Box (Scrollable logs for direct speech)
+// 3. Communication Box (Next 40% of the body)
 const commStream = blessed.log({
-    top: '47%+12', // Just below action stream
+    top: '40%',
     left: 0,
     width: '100%',
-    height: '35%',
+    height: '40%',
     border: { type: 'line' },
     style: { border: { fg: 'green' }, fg: 'white' },
-    label: ' {green-fg}{bold}COMMUNICATION{/bold}{/green-fg} ',
+    label: ' COMMUNICATION ',
     tags: true,
     scrollable: true,
-    mouse: true,
-    keys: true,
+    mouse: false, // Disabled to prevent focus theft
+    keys: false,  // Handled manually
     scrollbar: {
         ch: ' ',
         style: { bg: 'green' },
@@ -90,24 +112,34 @@ const commStream = blessed.log({
     }
 });
 
-// 4. Input Box (Multi-line text area)
+// 4. Input Box (Bottom 20% of the body)
 const inputBox = blessed.textarea({
-    bottom: 0,
+    top: '80%',
     left: 0,
     width: '100%',
-    height: '18%', // Remaining space
+    height: '20%',
     border: { type: 'line' },
     style: { border: { fg: 'yellow' }, fg: 'white' },
-    label: ' {yellow-fg}{bold}EVOKER INPUT (Ctrl+Enter or Ctrl+S to Send){/bold}{/yellow-fg} ',
-    inputOnFocus: true,
+    label: ' EVOKER INPUT (Ctrl+S or Ctrl+Enter to Send | PgUp/PgDn to scroll) ',
+    inputOnFocus: true, // Crucial for typing
     keys: true,
-    mouse: true
+    mouse: false // Disabled to prevent focus theft
 });
 
 screen.append(headerBox);
-screen.append(actionStream);
-screen.append(commStream);
-screen.append(inputBox);
+screen.append(bodyContainer);
+bodyContainer.append(actionStream);
+bodyContainer.append(commStream);
+bodyContainer.append(inputBox);
+
+// Lock focus to the input box permanently
+inputBox.on('blur', () => {
+    // Small timeout to allow blessed to process the blur event before we steal it back
+    setTimeout(() => {
+        inputBox.focus();
+        screen.render();
+    }, 10);
+});
 
 const atman = new Atman();
 
@@ -121,12 +153,15 @@ async function processQueue() {
     if (messageQueue.length > 0) {
         isProcessing = true;
         const msg = messageQueue.shift()!;
-        actionStream.log(`{gray-fg}[SYSTEM] Executing queued message...{/gray-fg}`);
+        actionStream.log(`{gray-fg}[SYSTEM] Executing queued message: "${msg.substring(0,20)}..."{/gray-fg}`);
         screen.render();
         
         await atman.thinkAndAct(msg);
         
         isProcessing = false;
+        
+        inputBox.focus();
+        screen.render();
         
         // Process next item in queue if exists
         setTimeout(processQueue, 100);
@@ -178,15 +213,39 @@ inputBox.key(['C-enter', 'C-s'], () => {
     submitMessage();
 });
 
+// Prevent Tab from corrupting text rendering
+inputBox.key(['tab'], (ch, key) => {
+    return false; // Cancel event
+});
+
 // Quit bindings
+inputBox.key(['C-c'], () => {
+    return process.exit(0);
+});
 screen.key(['C-c'], () => {
     return process.exit(0);
 });
 
-// Focus bindings
-screen.key(['tab'], () => {
-    screen.focusNext();
+// Scroll bindings
+screen.key(['pageup'], () => {
+    commStream.scroll(-5);
+    screen.render();
 });
+screen.key(['pagedown'], () => {
+    commStream.scroll(5);
+    screen.render();
+});
+screen.key(['C-up'], () => {
+    actionStream.scroll(-5);
+    screen.render();
+});
+screen.key(['C-down'], () => {
+    actionStream.scroll(5);
+    screen.render();
+});
+
+// Remove old Tab binding since focus is locked
+// screen.key(['tab'], () => { screen.focusNext(); });
 
 // Boot sequence
 commStream.log(`{gray-fg}Initialization complete. Awaiting Evoker.{/gray-fg}`);
